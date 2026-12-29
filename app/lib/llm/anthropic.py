@@ -6,6 +6,7 @@ Anthropic Messages API, supporting both API key and bearer token auth.
 
 from typing import AsyncGenerator, Any, Dict, List, Optional, Union, cast
 import json
+import re
 import asyncio
 
 import anthropic
@@ -20,6 +21,30 @@ from openai.types.chat import ChatCompletionMessageParam, ChatCompletionToolUnio
 from openai.types import ResponseFormatJSONObject, ResponseFormatJSONSchema, ResponseFormatText
 
 from .base import LLMProvider, is_context_overflow
+
+# ``temperature`` / ``top_p``. Claude 4.7 and later answer any value but the
+# default with a 400, so only the older models below are sent them. From SDK 2.0
+# (API version 2026-10-21) they are gone for every model, and passing one is a
+# TypeError before a request is even made.
+_SDK_TAKES_SAMPLING = int(anthropic.__version__.split(".")[0]) < 2
+_SAMPLING_MODELS = re.compile(
+    r"claude-(3-.+|(opus|sonnet|haiku)-4(-[0-6])?(-\d{8})?)"
+)
+
+# Forced tool use (``tool_choice`` of type ``any`` or ``tool``) is a 400 here.
+_NO_FORCED_TOOL_MODELS = re.compile(
+    r"claude-((fable|mythos)-5-[12]|(opus|sonnet)-5-[56])(-\d{8})?"
+)
+
+
+def _sampling_params(
+    model: str, temperature: Optional[float], top_p: Optional[float]
+) -> Dict[str, float]:
+    """The sampling params ``model`` accepts through the installed SDK."""
+    if not (_SDK_TAKES_SAMPLING and _SAMPLING_MODELS.fullmatch(model)):
+        return {}
+    wanted = {"temperature": temperature, "top_p": top_p}
+    return {k: v for k, v in wanted.items() if v is not None}
 
 
 def _convert_messages(messages: List[ChatCompletionMessageParam]):
@@ -207,6 +232,8 @@ def _cache_history(anthropic_messages: list[dict], cache_enabled: bool) -> list[
 def _anthropic_tool_choice(
     tool_choice: Optional[Union[str, Dict[str, Any]]],
     parallel_tool_calls: Optional[bool],
+    *,
+    can_force: bool = True,
 ) -> Optional[dict]:
     """Map an OpenAI-style ``tool_choice`` to Anthropic's, honoring parallel control.
 
@@ -216,7 +243,9 @@ def _anthropic_tool_choice(
     tool_use blocks) but the model must not call them. Anthropic runs tools in
     parallel by default, so ``disable_parallel_tool_use`` is added only when
     ``parallel_tool_calls`` is explicitly ``False`` (``True``/``None`` leave the
-    parallel-on default untouched).
+    parallel-on default untouched). ``can_force=False`` is for the models that
+    reject a forced tool: they get ``auto``, and the caller has to cope with a
+    reply that calls nothing.
     """
     if tool_choice == "auto" or tool_choice is None:
         choice: Optional[dict] = {"type": "auto"}
@@ -230,9 +259,24 @@ def _anthropic_tool_choice(
         choice = {"type": "tool", "name": tool_choice["function"].get("name", "")}
     else:
         choice = None  # unrecognized → don't send tool_choice
+    if choice is not None and not can_force:
+        choice = {"type": "auto"}
     if choice is not None and parallel_tool_calls is False:
         choice["disable_parallel_tool_use"] = True
     return choice
+
+
+def _ask_for_tool(
+    system_text: str, tool_choice: Optional[Union[str, Dict[str, Any]]]
+) -> str:
+    """Put a forced ``tool_choice`` into words, for a model that can't be forced."""
+    if tool_choice == "required":
+        ask = "Reply by calling one of the tools."
+    elif isinstance(tool_choice, dict) and "function" in tool_choice:
+        ask = f"Reply by calling the `{tool_choice['function'].get('name', '')}` tool."
+    else:
+        return system_text
+    return f"{system_text}\n\n{ask}" if system_text else ask
 
 
 class AnthropicLLMProvider(LLMProvider):
@@ -240,7 +284,7 @@ class AnthropicLLMProvider(LLMProvider):
         self,
         api_key: Optional[str] = None,
         bearer_token: Optional[str] = None,
-        model_name: str = "claude-sonnet-4-20250514",
+        model_name: str = "claude-opus-5-6",
         default_reasoning_effort: Optional[str] = None,
     ):
         if bearer_token:
@@ -297,24 +341,26 @@ class AnthropicLLMProvider(LLMProvider):
             try:
                 system_text, anthropic_messages = _convert_messages(messages)
                 anthropic_tools = _convert_tools(tools)
+                can_force = not _NO_FORCED_TOOL_MODELS.fullmatch(self.model_name)
+                if anthropic_tools and not can_force:
+                    system_text = _ask_for_tool(system_text, tool_choice)
 
                 params: Dict[str, Any] = {
                     "model": self.model_name,
                     "messages": _cache_history(anthropic_messages, cache_enabled),
                     "max_tokens": self._resolve_max_tokens(max_tokens),
-                    "stream": True,
                 }
                 if system_text:
                     params["system"] = _system_param(system_text, cache_enabled)
-                if temperature is not None:
-                    params["temperature"] = temperature
-                if top_p is not None:
-                    params["top_p"] = top_p
+                params.update(_sampling_params(self.model_name, temperature, top_p))
                 if stop:
                     params["stop_sequences"] = [stop]
                 if anthropic_tools:
                     params["tools"] = _cache_last_tool(anthropic_tools, cache_enabled)
-                    tc = _anthropic_tool_choice(tool_choice, parallel_tool_calls)
+                    tc = _anthropic_tool_choice(
+                        tool_choice, parallel_tool_calls,
+                        can_force=can_force,
+                    )
                     if tc is not None:
                         params["tool_choice"] = tc
 
@@ -445,6 +491,9 @@ class AnthropicLLMProvider(LLMProvider):
             try:
                 system_text, anthropic_messages = _convert_messages(messages)
                 anthropic_tools = _convert_tools(tools)
+                can_force = not _NO_FORCED_TOOL_MODELS.fullmatch(self.model_name)
+                if anthropic_tools and not can_force:
+                    system_text = _ask_for_tool(system_text, tool_choice)
 
                 params: Dict[str, Any] = {
                     "model": self.model_name,
@@ -453,15 +502,15 @@ class AnthropicLLMProvider(LLMProvider):
                 }
                 if system_text:
                     params["system"] = _system_param(system_text, cache_enabled)
-                if temperature is not None:
-                    params["temperature"] = temperature
-                if top_p is not None:
-                    params["top_p"] = top_p
+                params.update(_sampling_params(self.model_name, temperature, top_p))
                 if stop:
                     params["stop_sequences"] = [stop]
                 if anthropic_tools:
                     params["tools"] = _cache_last_tool(anthropic_tools, cache_enabled)
-                    tc = _anthropic_tool_choice(tool_choice, parallel_tool_calls)
+                    tc = _anthropic_tool_choice(
+                        tool_choice, parallel_tool_calls,
+                        can_force=can_force,
+                    )
                     if tc is not None:
                         params["tool_choice"] = tc
 

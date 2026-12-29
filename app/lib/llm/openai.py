@@ -19,12 +19,15 @@ from openai.types import ResponseFormatJSONObject, ResponseFormatJSONSchema, Res
 from .base import (
     LLMProvider,
     apply_max_tokens,
-    drops_reasoning_effort_with_tools,
     is_context_overflow,
     is_tools_reasoning_effort_conflict,
     is_unsupported_max_tokens,
+    is_unsupported_sampling,
     openai_usage_breakdown,
+    reasoning_effort_with_tools,
+    rejects_sampling,
     remember_max_completion_tokens,
+    remember_sampling_rejected,
     remember_tools_reasoning_conflict,
 )
 
@@ -73,6 +76,33 @@ class OpenAILLMProvider(LLMProvider):
         key = (args or {}).get("prompt_cache_key")
         return str(key) if key else None
 
+    def _adapt_tools_reasoning_effort(self, err: Exception, params: Dict[str, Any]) -> bool:
+        """Learn from a 'tools + reasoning_effort' rejection; true means retry.
+
+        The retry is off the caller's budget, since the identical request would
+        fail identically: first without the parameter, then — for a model whose
+        own default effort is what it objects to — with ``"none"``. Warns rather
+        than informs: the user's configured effort is being dropped.
+        """
+        if not is_tools_reasoning_effort_conflict(err):
+            return False
+        sent = params.get("reasoning_effort")
+        if not remember_tools_reasoning_conflict(
+            self._max_tokens_endpoint, self.model_name, sent
+        ):
+            return False
+        consequence = (
+            "dropping it for tool-bearing requests (the model still reasons at its own default)"
+            if sent else
+            "sending 'none' for tool-bearing requests, so the model does not reason on them"
+        )
+        logger.warning(
+            f"[llm:openai] {self.model_name} rejects reasoning_effort="
+            f"{sent or 'its default'} when function tools are attached; {consequence}. "
+            f"Use /v1/responses for explicit control."
+        )
+        return True
+
     async def chat_completion_stream(
         self,
         messages: List[ChatCompletionMessageParam],
@@ -92,7 +122,7 @@ class OpenAILLMProvider(LLMProvider):
         max_attempts = (retry or 0) + 1
         attempt = 0
         renamed_max_tokens = False
-        dropped_reasoning_effort = False
+        dropped_sampling = False
         while True:
             function_calling: List[FunctionCallingResponseType] = []
             content_total = ""
@@ -105,10 +135,11 @@ class OpenAILLMProvider(LLMProvider):
                     "stream": True,
                     "stream_options": {"include_usage": True},
                 }
-                if temperature is not None:
-                    params["temperature"] = temperature
-                if top_p:
-                    params["top_p"] = top_p
+                if not rejects_sampling(self._max_tokens_endpoint, self.model_name):
+                    if temperature is not None:
+                        params["temperature"] = temperature
+                    if top_p:
+                        params["top_p"] = top_p
                 if stop:
                     params["stop"] = stop
                 apply_max_tokens(
@@ -119,17 +150,17 @@ class OpenAILLMProvider(LLMProvider):
                 )
                 if response_format:
                     params["response_format"] = response_format
+                _re = None
                 if self.default_reasoning_effort is not None:
                     _re = reasoning_effort if reasoning_effort is not None else self.default_reasoning_effort
+                if tools:
                     # Some models reject an explicit effort when tools are
-                    # attached; omitting it is accepted and leaves the model
-                    # reasoning at its own default.
-                    if tools and drops_reasoning_effort_with_tools(
-                        self._max_tokens_endpoint, self.model_name
-                    ):
-                        _re = None
-                    if _re:
-                        params["reasoning_effort"] = _re
+                    # attached, and some of those accept only "none".
+                    _re = reasoning_effort_with_tools(
+                        self._max_tokens_endpoint, self.model_name, _re
+                    )
+                if _re:
+                    params["reasoning_effort"] = _re
                 if tools:
                     params["tool_choice"] = tool_choice or "auto"
                     params["tools"] = tools
@@ -216,21 +247,22 @@ class OpenAILLMProvider(LLMProvider):
                         f"retrying with max_completion_tokens"
                     )
                     continue
-                if is_tools_reasoning_effort_conflict(err) and not dropped_reasoning_effort:
-                    # This model won't take an explicit reasoning_effort while
-                    # function tools are attached. Memo it and retry without the
-                    # parameter — also off-budget, since the identical request
-                    # would fail identically. Warn rather than info: the user's
-                    # configured effort is being silently dropped for tool calls.
-                    dropped_reasoning_effort = True
-                    remember_tools_reasoning_conflict(
+                if self._adapt_tools_reasoning_effort(err, params):
+                    continue
+                if (
+                    is_unsupported_sampling(err)
+                    and not dropped_sampling
+                    and ("temperature" in params or "top_p" in params)
+                ):
+                    # Same deal: the identical request would fail identically, so
+                    # memo it and retry off-budget without the two fields.
+                    dropped_sampling = True
+                    remember_sampling_rejected(
                         self._max_tokens_endpoint, self.model_name
                     )
-                    logger.warning(
-                        f"[llm:openai] {self.model_name} rejects reasoning_effort "
-                        f"when function tools are attached; dropping it for "
-                        f"tool-bearing requests (the model still reasons at its "
-                        f"own default). Use /v1/responses for explicit control."
+                    logger.info(
+                        f"[llm:openai] {self.model_name} rejected "
+                        f"temperature/top_p; retrying without them"
                     )
                     continue
                 attempt += 1
@@ -257,7 +289,7 @@ class OpenAILLMProvider(LLMProvider):
         max_attempts = (retry or 0) + 1
         attempt = 0
         renamed_max_tokens = False
-        dropped_reasoning_effort = False
+        dropped_sampling = False
         while True:
             function_calling: List[Dict[str, str]] = []
             function_calling_tokens = 0
@@ -267,10 +299,11 @@ class OpenAILLMProvider(LLMProvider):
                     "messages": messages,
                     "stream": False,
                 }
-                if temperature is not None:
-                    params["temperature"] = temperature
-                if top_p:
-                    params["top_p"] = top_p
+                if not rejects_sampling(self._max_tokens_endpoint, self.model_name):
+                    if temperature is not None:
+                        params["temperature"] = temperature
+                    if top_p:
+                        params["top_p"] = top_p
                 if stop:
                     params["stop"] = stop
                 apply_max_tokens(
@@ -281,17 +314,17 @@ class OpenAILLMProvider(LLMProvider):
                 )
                 if response_format:
                     params["response_format"] = response_format
+                _re = None
                 if self.default_reasoning_effort is not None:
                     _re = reasoning_effort if reasoning_effort is not None else self.default_reasoning_effort
+                if tools:
                     # Some models reject an explicit effort when tools are
-                    # attached; omitting it is accepted and leaves the model
-                    # reasoning at its own default.
-                    if tools and drops_reasoning_effort_with_tools(
-                        self._max_tokens_endpoint, self.model_name
-                    ):
-                        _re = None
-                    if _re:
-                        params["reasoning_effort"] = _re
+                    # attached, and some of those accept only "none".
+                    _re = reasoning_effort_with_tools(
+                        self._max_tokens_endpoint, self.model_name, _re
+                    )
+                if _re:
+                    params["reasoning_effort"] = _re
                 if tools:
                     params["tool_choice"] = tool_choice or "auto"
                     params["tools"] = tools
@@ -369,21 +402,22 @@ class OpenAILLMProvider(LLMProvider):
                         f"retrying with max_completion_tokens"
                     )
                     continue
-                if is_tools_reasoning_effort_conflict(err) and not dropped_reasoning_effort:
-                    # This model won't take an explicit reasoning_effort while
-                    # function tools are attached. Memo it and retry without the
-                    # parameter — also off-budget, since the identical request
-                    # would fail identically. Warn rather than info: the user's
-                    # configured effort is being silently dropped for tool calls.
-                    dropped_reasoning_effort = True
-                    remember_tools_reasoning_conflict(
+                if self._adapt_tools_reasoning_effort(err, params):
+                    continue
+                if (
+                    is_unsupported_sampling(err)
+                    and not dropped_sampling
+                    and ("temperature" in params or "top_p" in params)
+                ):
+                    # Same deal: the identical request would fail identically, so
+                    # memo it and retry off-budget without the two fields.
+                    dropped_sampling = True
+                    remember_sampling_rejected(
                         self._max_tokens_endpoint, self.model_name
                     )
-                    logger.warning(
-                        f"[llm:openai] {self.model_name} rejects reasoning_effort "
-                        f"when function tools are attached; dropping it for "
-                        f"tool-bearing requests (the model still reasons at its "
-                        f"own default). Use /v1/responses for explicit control."
+                    logger.info(
+                        f"[llm:openai] {self.model_name} rejected "
+                        f"temperature/top_p; retrying without them"
                     )
                     continue
                 attempt += 1

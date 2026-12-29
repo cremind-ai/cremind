@@ -85,6 +85,11 @@ _REAUTH_MESSAGE = (
 
 _VALID_EFFORTS = ("low", "medium", "high")
 
+# These answer effort "none" with a 400; OpenAI's advice is to send "low".
+_NO_EFFORT_NONE_MODELS = frozenset({
+    "gpt-6-astra", "gpt-6.1-sol", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra",
+})
+
 
 class CodexTransientError(Exception):
     """A retryable Codex backend error (overload / capacity / 5xx)."""
@@ -314,6 +319,8 @@ def _build_request_body(
         body["text"] = text
 
     effort = _resolve_effort(reasoning_effort, default_reasoning_effort)
+    if effort == "none" and model in _NO_EFFORT_NONE_MODELS:
+        effort = "low"
     body["reasoning"] = {"effort": effort, "summary": "auto"}
     if effort != "none":
         body["include"] = ["reasoning.encrypted_content"]
