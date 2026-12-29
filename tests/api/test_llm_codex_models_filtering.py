@@ -10,9 +10,12 @@ from typing import Any, Callable, Optional
 
 from app.api import llm as llm_api
 
-# The GPT-6 / GPT-5.6 / GPT-5.5 models are served on BOTH paths; gpt-5.3-codex-spark
-# is the only model the Codex backend serves and the API does not.
-_CODEX_ONLY = {"gpt-5.3-codex-spark"}
+# gpt-6-sol / gpt-6-luna / gpt-5.6-luna are served on BOTH paths. The models below
+# take tools on the Responses API only, which just the Codex path speaks.
+_CODEX_ONLY = {
+    "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol",
+    "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-astra",
+}
 _API_KEY_ONLY = "gpt-5.4-nano"
 
 
@@ -76,7 +79,7 @@ def test_models_query_override_codex(monkeypatch):
         _make_request(name="openai", query={"auth_method": "codex_oauth"})))
     ids = _model_ids(resp)
     assert _CODEX_ONLY.issubset(ids)
-    assert "gpt-5.4" in ids  # shared model visible under both
+    assert "gpt-6-sol" in ids  # shared model visible under both
     assert _API_KEY_ONLY not in ids  # api_key-only hidden
 
 
@@ -86,7 +89,7 @@ def test_models_default_is_api_key(monkeypatch):
     resp = asyncio.run(h[("/api/llm/providers/{name}/models", "GET")](_make_request(name="openai")))
     ids = _model_ids(resp)
     assert _CODEX_ONLY.isdisjoint(ids)  # codex-only hidden by default
-    assert "gpt-5.4" in ids and _API_KEY_ONLY in ids
+    assert "gpt-6-sol" in ids and _API_KEY_ONLY in ids
 
 
 def test_models_stored_auth_method_honored(monkeypatch):
@@ -105,18 +108,18 @@ def test_model_count_reflects_active_method(monkeypatch):
     h = _handlers(storage, monkeypatch)
     resp = asyncio.run(h[("/api/llm/providers", "GET")](_make_request()))
     openai = next(p for p in _body(resp)["providers"] if p["name"] == "openai")
-    assert openai["model_count"] == 8  # 1 codex-only + 7 shared
+    assert openai["model_count"] == 9  # 6 codex-only + 3 shared
 
 
 def test_auth_switch_clears_stale_model_group(monkeypatch):
     import asyncio
     storage = FakeConfigStorage()
     storage.set("llm_config", "model_group.high", f"openai/{_API_KEY_ONLY}")  # api_key-only
-    storage.set("llm_config", "model_group.low", "openai/gpt-5.4")    # shared → still valid
+    storage.set("llm_config", "model_group.low", "openai/gpt-6-sol")  # shared → still valid
     h = _handlers(storage, monkeypatch)
     resp = asyncio.run(h[("/api/llm/providers/{name}", "PUT")](
         _make_request(name="openai", body={"auth_method": "codex_oauth"})))
     data = _body(resp)
     assert data["cleared_model_groups"] == ["high"]
     assert storage.get("llm_config", "model_group.high") is None
-    assert storage.get("llm_config", "model_group.low") == "openai/gpt-5.4"
+    assert storage.get("llm_config", "model_group.low") == "openai/gpt-6-sol"

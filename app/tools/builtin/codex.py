@@ -73,7 +73,7 @@ TOOL_CONFIG: ToolConfig = {
         Var.MODEL: {
             "description": (
                 "Codex model for coding tasks — pick from the account's live model "
-                "list or type a model id (e.g. 'gpt-5.5'). Empty = Codex's "
+                "list or type a model id (e.g. 'gpt-6.1-sol'). Empty = Codex's "
                 "default model."
             ),
             "type": "string",

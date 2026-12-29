@@ -24,35 +24,54 @@ kind = "api_key"
 [provider.auth_methods.fields]
 api_key = { description = "Qwen Cloud API Key", type = "string", secret = true, required = true }
 
-# Currency: every rate below is USD, taken from the per-model pages on
-# www.qwencloud.com, which price the international endpoint this provider points
-# at. Qwen publishes CNY rates for the mainland console; none of those are used
-# here, so no conversion is involved in any number in this file.
+# Verified 2026-12-29 against docs.qwencloud.com (pricing, text-generation, deep
+# thinking, context cache, model deprecation) and the www.qwencloud.com model pages.
+#
+# Currency: every rate below is USD for the International (Singapore) endpoint
+# this provider points at. Qwen publishes CNY rates for the mainland console;
+# none of those are used here.
 #
 # max_output_tokens: every Qwen model publishes a "max input" cap BELOW its
 # context window, so each entry carries a reserve that keeps
 # context_window - max_output_tokens under that cap. The arithmetic is spelled
-# out per entry; qwen-turbo, qwen3-235b-a22b and qwen3-32b need a reserve far
-# larger than their 8K/16K real max output purely to respect the 98K input cap.
+# out per entry; qwen3-235b-a22b and qwen3-32b need a reserve far larger than
+# their 8K/16K real max output purely to respect the 98K input cap.
 #
 # Cache pricing: DashScope has TWO caches at two different rates. Cremind makes
-# ordinary OpenAI-compatible calls, so it is served by the IMPLICIT cache, billed
-# at 20% of the input rate (0.20x) — not the 10% explicit-cache-hit rate, which
-# requires the explicit cache-point API Cremind never calls. Every cache_read
-# below is the vendor's published implicit figure rather than a multiplier,
-# because two models are cheaper than 0.20x (qwen3.8-max 0.125x, qwen3.8-flash
-# ~0.11x). No cache-write fee applies on this path: explicit cache creation costs
-# 1.25x input, but only via the explicit API.
+# ordinary OpenAI-compatible calls, so it is served by the IMPLICIT cache - not
+# the explicit-cache-hit rate, which requires the cache-point API Cremind never
+# calls. The implicit rate is 0.20x input except on qwen4-max (0.05x),
+# qwen3.8-max (0.125x), qwen3.8-flash (~0.11x), qwen3.8-omni-flash (~0.11x) and
+# qwen4-35b-a3b (0.05x), so every cache_read below is written out. No cache-write
+# fee is recorded: creation is billed only through the explicit API, or in the
+# case of qwen4-max is never reported back in the usage object.
 #
-# Thinking-mode pricing hazard: qwen-plus, qwen-turbo and qwen3-235b-a22b are
-# hybrid models that bill thinking output at a large premium off the same input
-# rate. The entries below carry the STANDARD non-thinking output rate, so any
-# request that sets enable_thinking costs 2.5-3.3x what these figures predict.
-# qwen3-32b prices thinking and non-thinking identically, and the 3.7/3.8-series
-# entries publish a single blended rate, so those are safe.
+# Thinking-mode pricing hazard: qwen-plus and qwen3-235b-a22b are hybrid models
+# that bill thinking output at ~3x off the same input rate. The entries below
+# carry the STANDARD non-thinking output rate. The 3.7 series and later publish a
+# single blended rate, so those are safe.
 #
-# Tiered input pricing: qwen3-coder-plus is priced at its "<=32k" input band and
-# qwen3.7-plus at its "<=256k" band. Longer prompts bill above these figures.
+# Tiered input pricing: qwen3.7-flash and qwen3-coder-plus are priced at their
+# "<=32k" input band and qwen3.7-plus at its "<=256k" band. Longer prompts bill
+# above these figures.
+#
+# Not listed: the GLM, Kimi, DeepSeek and MiniMax models Qwen Cloud resells.
+
+# Effort: medium maps to high, max to xhigh. Default high.
+[[models]]
+id = "qwen4-max"
+context_window = 1000000
+display_name = "Qwen4 Max"
+max_output_tokens = 131072
+group_hint = "high"
+supports_reasoning = true
+reasoning_effort = ["low", "high", "xhigh"]
+prompt_cache = true
+vision = true
+input_price_per_1m = 1.50
+output_price_per_1m = 4.50
+cache_read_price_per_1m = 0.075   # implicit cache, 0.05x input
+cache_write_price_per_1m = 0.0    # 1.25x write fee exists but is not reported by the API usage
 
 [[models]]
 id = "qwen3.8-max"
@@ -69,9 +88,9 @@ output_price_per_1m = 6.00
 cache_read_price_per_1m = 0.25    # implicit cache, 0.125x input
 cache_write_price_per_1m = 0.0    # no separate cache-write fee
 
-# List price recorded deliberately: the model page currently shows a 20%-off
-# promotion with no end date ($0.32 / $1.28 / $0.064). A promo baked into a
-# permanent catalog under-charges the moment it lapses.
+# List price recorded deliberately: the model page still shows a 20%-off
+# promotion with no end date. A promo baked into a permanent catalog
+# under-charges the moment it lapses.
 [[models]]
 id = "qwen3.7-plus"
 context_window = 1000000
@@ -101,9 +120,76 @@ output_price_per_1m = 0.47
 cache_read_price_per_1m = 0.016   # implicit cache, ~0.11x input
 cache_write_price_per_1m = 0.0    # no separate cache-write fee
 
-# qwen-max is the 32K text-only alias; it is not Qwen3 Max. Vendor docs list it
-# under "Legacy Models — Not Recommended", but it is still served and priced with
-# no sunset notice, so it stays.
+# Open weights, hosted by Qwen. Same caps and effort ladder as qwen4-max.
+[[models]]
+id = "qwen4-35b-a3b"
+context_window = 1000000
+display_name = "Qwen4 35B A3B"
+max_output_tokens = 131072
+group_hint = "low"
+supports_reasoning = true
+reasoning_effort = ["low", "high", "xhigh"]
+prompt_cache = true
+vision = true
+input_price_per_1m = 0.06
+output_price_per_1m = 0.36
+cache_read_price_per_1m = 0.003   # implicit cache, 0.05x input
+cache_write_price_per_1m = 0.0    # no separate cache-write fee
+
+# Open weights, hosted by Qwen; replaces qwen3-32b. Thinks by default; no effort
+# ladder is published for it.
+[[models]]
+id = "qwen3.8-27b"
+context_window = 1000000
+display_name = "Qwen3.8 27B"
+max_output_tokens = 131072
+group_hint = "low"
+supports_reasoning = true
+prompt_cache = true
+vision = true
+input_price_per_1m = 0.50
+output_price_per_1m = 3.00
+cache_read_price_per_1m = 0.10    # implicit cache, 0.20x input
+cache_write_price_per_1m = 0.0    # no separate cache-write fee
+
+# Rates are the "<=32k" input band: 32K-256K bills 0.10 / 0.40 / 0.02 and above
+# that 0.20 / 0.80 / 0.04, so a long conversation is under-costed 3-7x.
+[[models]]
+id = "qwen3.7-flash"
+context_window = 1000000
+display_name = "Qwen3.7 Flash"
+max_output_tokens = 131072
+group_hint = "low"
+supports_reasoning = true
+prompt_cache = true
+vision = true
+input_price_per_1m = 0.03
+output_price_per_1m = 0.13
+cache_read_price_per_1m = 0.006   # implicit cache, 0.20x input
+cache_write_price_per_1m = 0.0    # no separate cache-write fee
+
+# Omni: accepts audio, image and video next to text in chat completions.
+[[models]]
+id = "qwen3.8-omni-flash"
+context_window = 1000000
+display_name = "Qwen3.8 Omni Flash"
+max_output_tokens = 131072
+group_hint = "low"
+supports_reasoning = true
+reasoning_effort = ["low", "medium", "xhigh"]
+prompt_cache = true
+vision = true
+audio = true
+input_price_per_1m = 0.15
+output_price_per_1m = 0.47
+cache_read_price_per_1m = 0.016   # implicit cache, ~0.11x input
+cache_write_price_per_1m = 0.0    # no separate cache-write fee
+
+# RETIRING 2027-03-01 in every region (docs.qwencloud.com/changelog/
+# model-deprecations/2345): qwen-max -> qwen4-max, qwen-plus -> qwen3.7-plus,
+# qwen3-omni-flash -> qwen3.8-omni-flash. Drop these three once that date passes.
+
+# qwen-max is the 32K text-only alias; it is not Qwen3 Max.
 [[models]]
 id = "qwen-max"
 context_window = 32768
@@ -131,77 +217,9 @@ output_price_per_1m = 1.20
 cache_read_price_per_1m = 0.08    # implicit cache, 0.20x input
 cache_write_price_per_1m = 0.0    # no separate cache-write fee
 
-# Thinking output is billed $0.50/1M against the $0.20 standard rate below.
-[[models]]
-id = "qwen-turbo"
-context_window = 131072
-max_output_tokens = 33072     # 131,072 window − 33,072 reply = 98,000 max input (vendor cap 98K; the model's own max output is only 8,192)
-display_name = "Qwen-Turbo"
-group_hint = "low"
-supports_reasoning = true
-prompt_cache = true
-input_price_per_1m = 0.05
-output_price_per_1m = 0.20
-cache_read_price_per_1m = 0.01    # implicit cache, 0.20x input
-cache_write_price_per_1m = 0.0    # no separate cache-write fee
-
-# Thinking output is billed $8.40/1M against the $2.80 standard rate below.
-# Absent from both context-cache supported-model lists and its pricing table
-# carries no cached-input row, so no cached rate is published for it.
-[[models]]
-id = "qwen3-235b-a22b"
-context_window = 131072
-max_output_tokens = 33072     # 131,072 window − 33,072 reply = 98,000 max input (vendor cap 98K; real max output is 8,192, or 16,384 thinking)
-display_name = "Qwen 3 235B"
-group_hint = "high"
-supports_reasoning = true
-prompt_cache = false
-input_price_per_1m = 0.70
-output_price_per_1m = 2.80
-
-# Thinking and non-thinking are priced identically here, so no thinking premium.
-# Absent from both context-cache supported-model lists; no cached rate published.
-[[models]]
-id = "qwen3-32b"
-context_window = 131072
-max_output_tokens = 33072     # 131,072 window − 33,072 reply = 98,000 max input (vendor cap 98K; real max output is 8,192)
-display_name = "Qwen 3 32B"
-group_hint = "low"
-supports_reasoning = true
-prompt_cache = false
-input_price_per_1m = 0.16
-output_price_per_1m = 0.64
-
-# Sources disagree on this one: the context-cache guide lists qwen3-coder-plus
-# under EXPLICIT cache support only, but its own model page publishes an
-# "Input (Implicit Cache)" row at $0.20/1M. The model page wins — it is the
-# model-specific source, and an explicit 0.20 beats the absent-field 0.50x
-# fallback either way.
-[[models]]
-id = "qwen3-coder-plus"
-context_window = 1000000
-max_output_tokens = 65536     # 1,000,000 window − 65,536 reply = 934,464 max input (vendor cap 997K)
-display_name = "Qwen3 Coder Plus"
-group_hint = "high"
-prompt_cache = true
-input_price_per_1m = 1.00
-output_price_per_1m = 5.00
-cache_read_price_per_1m = 0.20    # implicit cache, 0.20x input
-cache_write_price_per_1m = 0.0    # no separate cache-write fee
-
-# Qwen Omni: multimodal model — accepts audio (and image) input alongside text
-# via the `input_audio` content part in OpenAI-compatible chat completions.
-# Prices below are the TEXT rates. Audio input is billed $3.81/1M (~9x), image
-# and video input $0.78/1M, and text output with media input $3.06/1M (~1.8x),
-# which this single-rate schema cannot express — audio turns will under-report
-# cost. Absent from both context-cache lists and its pricing table has no
-# cached-input row, so no cached rate is published.
-#
-# The vendor DOES publish this model's window — 64k context / 16k max output, in
-# the vision-models guide — so the 65,536 below is sourced, not a guess. No max
-# input cap is published, so max_output_tokens here is just the true reply cap.
-# Qwen labels it a legacy model and steers new work to qwen3.5-omni-flash (256k
-# context, 64k output), but publishes no shutdown date, so it stays.
+# Prices below are the TEXT rates. Audio input is billed ~9x that and text output
+# with media input ~1.8x, which this single-rate schema cannot express, so audio
+# turns under-report cost.
 [[models]]
 id = "qwen3-omni-flash"
 context_window = 65536
@@ -214,3 +232,44 @@ vision = true
 audio = true
 input_price_per_1m = 0.43
 output_price_per_1m = 1.66
+
+# DELISTED, not formally retired: the three ids below are gone from the price
+# tables, the model lists and their own model pages as of 2026-12-29, but no
+# inference-retirement notice names them (qwen3-32b appears only in a notice about
+# fine-tuning). Their prices are historical. Drop them if a live call fails.
+[[models]]
+id = "qwen3-235b-a22b"
+context_window = 131072
+max_output_tokens = 33072     # 131,072 window − 33,072 reply = 98,000 max input (vendor cap 98K; real max output is 8,192, or 16,384 thinking)
+display_name = "Qwen 3 235B (delisted)"
+group_hint = "high"
+supports_reasoning = true
+prompt_cache = false
+input_price_per_1m = 0.70
+output_price_per_1m = 2.80
+
+[[models]]
+id = "qwen3-32b"
+context_window = 131072
+max_output_tokens = 33072     # 131,072 window − 33,072 reply = 98,000 max input (vendor cap 98K; real max output is 8,192)
+display_name = "Qwen 3 32B (delisted)"
+group_hint = "low"
+supports_reasoning = true
+prompt_cache = false
+input_price_per_1m = 0.16
+output_price_per_1m = 0.64
+
+[[models]]
+id = "qwen3-coder-plus"
+context_window = 1000000
+max_output_tokens = 65536     # 1,000,000 window − 65,536 reply = 934,464 max input (vendor cap 997K)
+display_name = "Qwen3 Coder Plus (delisted)"
+group_hint = "high"
+prompt_cache = true
+input_price_per_1m = 1.00
+output_price_per_1m = 5.00
+cache_read_price_per_1m = 0.20    # implicit cache, 0.20x input
+cache_write_price_per_1m = 0.0    # no separate cache-write fee
+
+# Removed: qwen-turbo, retired 2026-10-10 on both the Singapore and the Beijing
+# endpoint.

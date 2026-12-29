@@ -29,7 +29,7 @@ def test_anthropic_explicit_cache_prices_from_catalog():
         # OpenAI GPT-4.1: read 0.25x, no cache-write fee (the GPT-5 family is 0.10x).
         ("openai", "gpt-4.1", 0.50, 0.0),
         # Gemini implicit caching: read 0.10x, no cache-write fee.
-        ("google-gemini", "gemini-2.5-pro", 0.125, 0.0),
+        ("google-gemini", "gemini-3.1-pro-preview", 0.20, 0.0),
         # xAI publishes a FLAT cached rate ($0.20/M) — not a 0.5x-input multiple;
         # this only resolves correctly because the catalog value overrides the
         # OpenAI-family default (which would derive 1.25 * 0.50 = $0.625/M).

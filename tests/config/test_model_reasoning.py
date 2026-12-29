@@ -38,11 +38,11 @@ def test_non_reasoning_model_flagged_false():
     # Plain chat models across three provider families. Note there is no
     # Anthropic case: every model in anthropic.toml supports extended thinking,
     # so the old ``claude-3-5-haiku-20241022`` assertion could only be repointed
-    # out of that catalog (Mistral Large stands in as the other-vendor case).
+    # out of that catalog (Ministral stands in as the other-vendor case).
     # Same for vertexai/google-gemini — every Gemini entry is reasoning-capable.
     for provider, model in [
         ("openai", "gpt-4.1"),
-        ("mistral", "mistral-large-latest"),
+        ("mistral", "ministral-8b-latest"),
         ("groq", "llama-3.3-70b-versatile"),
     ]:
         _assert_catalogued(provider, model)

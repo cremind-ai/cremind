@@ -305,7 +305,7 @@ Three equivalent ways, all profile-scoped:
   ```bash
   cremind tools options claude_code            # the account's live model list
   cremind tools options claude_code --refresh  # bypass the 5-minute cache
-  cremind tools set-var claude_code CLAUDE_CODE_MODEL=claude-sonnet-4-5
+  cremind tools set-var claude_code CLAUDE_CODE_MODEL=claude-sonnet-5-6
   ```
 
   Setting an id that isn't in the list is rejected with the valid ids; pass
@@ -315,7 +315,7 @@ Three equivalent ways, all profile-scoped:
   (through the Shell Executor tool) and copy an exact `id` from the output; then
   apply it with `cremind tools set-var claude_code CLAUDE_CODE_MODEL=<id>`.
   **Do not guess a model id or use one from memory** — ids like
-  `claude-3-opus-…` are wrong; the account uses ids such as `claude-opus-4-8`.
+  `claude-3-opus-…` are wrong; the account uses ids such as `claude-opus-5-6`.
   If you pass an unrecognized id, `set-var` fails and lists the valid ids — read
   them and retry with a real one. The `claude_code__status` sub-tool also returns
   the same account model list in its `models` field, so "which models can Claude
@@ -332,7 +332,7 @@ takes effect on the next Claude Code task.
 levels come from the installed Claude Agent SDK — today `low`, `medium`, `high`,
 `xhigh`, `max` — so the Settings field is a dropdown of exactly that list (clear
 it to return to the default). Empty = Claude Code's default (`high`). `xhigh`
-needs an xhigh-capable model (Opus 4.7+, Sonnet 5, Fable 5) and falls back to
+needs an xhigh-capable model (Opus 4.7+, Sonnet 5+, Haiku 5.5, Fable 5+) and falls back to
 `high` on others; higher effort is slower and uses more tokens.
 
 The last choice, `ultracode`, is not an effort level but a Claude Code setting
@@ -363,7 +363,7 @@ Every variable is optional; the table gives its exact name and default.
 
 | Variable | Type | Default | Meaning |
 |----------|------|---------|---------|
-| `CLAUDE_CODE_MODEL` | string | `""` | Claude model for coding tasks — pick from the account's live model list (see *Choosing a model*) or type an id/alias (e.g. `claude-sonnet-4-5`, `opus`). Empty = Claude Code's default model. |
+| `CLAUDE_CODE_MODEL` | string | `""` | Claude model for coding tasks — pick from the account's live model list (see *Choosing a model*) or type an id/alias (e.g. `claude-sonnet-5-6`, `opus`). Empty = Claude Code's default model. |
 | `CLAUDE_CODE_PERMISSION_MODE` | string (dynamic list) | `bypassPermissions` | See the permission modes above; list the live values with `cremind tools options claude_code`. |
 | `CLAUDE_CODE_EFFORT` | string (dynamic list, dropdown only) | `""` | Effort level from the SDK's list (`low` … `max`), or `ultracode` (`xhigh` + dynamic workflows) when the SDK accepts `xhigh`; see *Choosing an effort level*. Empty = Claude Code's default (`high`). |
 | `CLAUDE_CODE_MAX_TURNS` | number | `0` | Maximum agent turns per task. `0` = unlimited. |

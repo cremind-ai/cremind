@@ -1,13 +1,13 @@
 [provider]
 name = "perplexity"
 display_name = "Perplexity"
-base_url = "https://api.perplexity.ai"
+base_url = "https://api.perplexity.ai/orchestrator/v1"
 
 [[provider.auth_methods]]
 id = "api_key"
 label = "API Key"
 hint = "Use your Perplexity API key"
-instructions = "Get your API key at https://www.perplexity.ai/settings/api — sign in and generate a new API key under Settings > API."
+instructions = "Create an API key in the Perplexity API Console at https://console.perplexity.ai/project/keys. The models here run on the Orchestrator API; some of them need usage tier 1 or 2, and a request below that tier is refused."
 kind = "api_key"
 is_default = true
 
@@ -15,91 +15,327 @@ is_default = true
 api_key = { description = "Perplexity API Key", type = "string", secret = true, required = true }
 
 # ============================================================================
-# DEPRECATION — THIS ENTIRE PROVIDER GOES DARK ON 2026-09-27.
-# That is 21 days after this file was last verified (2026-09-06). Not one model:
-# every model below stops serving on that date, and this provider stops working.
+# THIS PROVIDER MOVED TO THE ORCHESTRATOR API (verified 2026-12-29).
 #
-# Verbatim banner on both docs.perplexity.ai/getting-started/pricing and
-# .../getting-started/models, confirmed live on 2026-09-06:
-#     "Sonar Chat Completions is now Agent API. Sonar will be supported until
-#      September 27, 2026."
-# Announced 2026-08-13 with a 45-day migration window. Existing contractual
-# commitments to Sonar are honoured to the end of their term; nothing else is.
+# The Sonar chat-completions API it used until now ended on 2026-09-27, and its
+# successor, the Agent API, speaks the Responses wire format. The Orchestrator API
+# is Perplexity's OpenAI-compatible chat-completions endpoint: same key, other
+# base_url (.../orchestrator/v1), with function calling, tool_choice,
+# parallel_tool_calls, reasoning_effort and streaming usage.
 #
-# The models below are DELIBERATELY KEPT: they answer and bill normally until the
-# 27th, so removing them now would break working configs. Do not delete them
-# ahead of the date.
-#
-# The successor is NOT a base_url edit. Same host, different path AND a different
-# wire protocol:
-#   Sonar (today)  POST /v1/sonar — takes `messages`, returns `choices`
-#                  (OpenAI chat-completions shaped, which is why this provider
-#                  works against the generic OpenAI-compatible client)
-#   Agent API      POST /v1/agent — takes `input`, returns a typed `output` array
-#                  (Responses shaped; `responses.create()`, answer text at
-#                  `output_text`, streaming as typed SSE events, not `delta.content`)
-# Cutting over therefore needs a dedicated provider implementation, not a config
-# change. Migration guide:
-#   https://docs.perplexity.ai/docs/agent-api/migrate-from-sonar/overview
+# Two things to know:
+#   * The Sonar ids (sonar, sonar-pro, sonar-reasoning-pro, sonar-deep-research)
+#     do not exist there. A profile that used one has to pick a model below. These
+#     models do not search the web by themselves the way Sonar did.
+#   * A profile that saved its own `perplexity.base_url` still overrides the value
+#     above, and has to clear it to reach this endpoint.
+# https://docs.perplexity.ai/docs/orchestrator/models
 # ============================================================================
 
-# Cache pricing: the Sonar API publishes NO cached-token rate at all. Its pricing
-# table carries only id / label / input / output / request columns (plus citation,
-# reasoning and searchQueries for Deep Research) — there is no cache column, and
-# the docs' machine-readable rate object has no `cache` key for these four models.
-# So prompt_cache = false on every entry and both cache price keys stay omitted.
+# Usage tiers: the open-weight, xAI, Amazon and Perplexity rows work on every
+# account. Google, OpenAI and most Anthropic rows need tier 1 ($50 in purchased
+# credits); Claude Fable and Claude Opus need tier 2 ($250).
 #
-# Do NOT "correct" this from the $0.25 or $0.0625 figures that appear elsewhere on
-# that same pricing page. Those belong to `perplexity/sonar`, a DIFFERENT product
-# on the Agent API surface (see the deprecation note above), whose row reads
-# input $0.25 / output $2.50 / cache $0.0625. The $0.25 there is an INPUT price,
-# not a cache rate, and that row is not the `sonar` entry below ($1 in / $1 out).
-# Re-verified against the live pricing page on 2026-09-06.
+# Prices are the providers' own list prices, passed through. Where a row has a
+# higher long-prompt tier, the rate below is the standard one: OpenAI above 272K
+# prompt tokens (2x input, 1.5x output), xAI from 200K (2x), Claude Haiku 5.5
+# above 100K (5x). Cached reads are published per model and written out, because
+# pricing.py's fallback for this provider is 0.50x. Cache writes on Anthropic and
+# OpenAI models cost 1.25x input, but this transport never reports them.
 #
-# Prices below are the standard token tier only. Sonar, Sonar Pro and Sonar
-# Reasoning Pro additionally bill a per-request search fee ($5-$14 per 1K requests
-# depending on search context size) that has no key in this schema.
+# context_window is input and output together, so rows reserve their published
+# maximum output. Effort lists follow each model's own; the API answers 400 to an
+# effort outside the list.
+
+# ── Available on every usage tier ──────────────────────────────────────────
+# Perplexity recommends at most 655,360 input tokens, hence the large reserve.
+[[models]]
+id = "perplexity/deepseek-v4.1-flash-1214"
+context_window = 1048576
+display_name = "DeepSeek V4.1 Flash (via Perplexity)"
+max_output_tokens = 393216
+group_hint = "low"
+supports_reasoning = true
+reasoning_effort = ["none", "low", "high", "max"]
+prompt_cache = true
+vision = true
+input_price_per_1m = 0.30
+output_price_per_1m = 1.20
+cache_read_price_per_1m = 0.006   # 0.02x input
+cache_write_price_per_1m = 0.0    # no separate cache-write fee
+
+# No structured output: a request that sets response_format gets a 400.
+[[models]]
+id = "perplexity/deepseek-v4-pro-0813"
+context_window = 1048576
+display_name = "DeepSeek V4 Pro (via Perplexity)"
+max_output_tokens = 131072
+group_hint = "high"
+supports_reasoning = true
+reasoning_effort = ["low", "high", "max"]
+prompt_cache = true
+input_price_per_1m = 1.32
+output_price_per_1m = 3.96
+cache_read_price_per_1m = 0.044   # 0.033x input
+cache_write_price_per_1m = 0.0    # no separate cache-write fee
 
 [[models]]
-id = "sonar-pro"
-context_window = 200000
-display_name = "Sonar Pro"
+id = "perplexity/glm-5.3"
+context_window = 1000000
+display_name = "GLM 5.3 (via Perplexity)"
+max_output_tokens = 131072
 group_hint = "high"
-prompt_cache = false
+supports_reasoning = true
+reasoning_effort = ["low", "high", "max"]
+prompt_cache = true
+input_price_per_1m = 1.40
+output_price_per_1m = 4.40
+cache_read_price_per_1m = 0.26    # 0.186x input
+cache_write_price_per_1m = 0.0    # no separate cache-write fee
+
+[[models]]
+id = "perplexity/glm-5.3-flash"
+context_window = 1000000
+display_name = "GLM 5.3 Flash (via Perplexity)"
+max_output_tokens = 131072
+group_hint = "low"
+supports_reasoning = true
+reasoning_effort = ["low", "high", "max"]
+prompt_cache = true
+vision = true
+input_price_per_1m = 0.15
+output_price_per_1m = 0.50
+cache_read_price_per_1m = 0.03    # 0.20x input
+cache_write_price_per_1m = 0.0    # no separate cache-write fee
+
+[[models]]
+id = "perplexity/kimi-k3"
+context_window = 1048576
+display_name = "Kimi K3 (via Perplexity)"
+max_output_tokens = 131072
+group_hint = "high"
+supports_reasoning = true
+reasoning_effort = ["low", "high", "max"]
+prompt_cache = true
 vision = true
 input_price_per_1m = 3.00
 output_price_per_1m = 15.00
+cache_read_price_per_1m = 0.30    # 0.10x input
+cache_write_price_per_1m = 0.0    # no separate cache-write fee
 
 [[models]]
-id = "sonar"
-context_window = 128000
-display_name = "Sonar"
-group_hint = "low"
-prompt_cache = false
-input_price_per_1m = 1.00
-output_price_per_1m = 1.00
-
-[[models]]
-id = "sonar-reasoning-pro"
-context_window = 128000
-display_name = "Sonar Reasoning Pro"
-supports_reasoning = true
+id = "xai/grok-4.7"
+context_window = 500000
+display_name = "Grok 4.7 (via Perplexity)"
 group_hint = "high"
-prompt_cache = false
-input_price_per_1m = 2.00
-output_price_per_1m = 8.00
-
-# Cost here is structurally under-stated: on top of the input/output rates below,
-# Deep Research separately meters citation tokens ($2/1M), reasoning tokens ($3/1M)
-# and search queries ($5/1K), none of which this schema can express. A single query
-# can emit far more reasoning + citation tokens than answer tokens.
-[[models]]
-id = "sonar-deep-research"
-context_window = 128000
-display_name = "Sonar Deep Research"
 supports_reasoning = true
-group_hint = "high"
-prompt_cache = false
+reasoning_effort = ["low", "medium", "high", "xhigh"]
+prompt_cache = true
+vision = true
 input_price_per_1m = 2.00
-output_price_per_1m = 8.00
+output_price_per_1m = 6.00
+cache_read_price_per_1m = 0.50    # 0.25x input
+cache_write_price_per_1m = 0.0    # no separate cache-write fee
+
+# Amazon's model. Always reasons ("none" and "minimal" are served as "low").
+[[models]]
+id = "amazon/ergo-1.0"
+context_window = 1000000
+display_name = "Amazon Ergo 1.0 (via Perplexity)"
+max_output_tokens = 131072
+group_hint = "high"
+supports_reasoning = true
 reasoning_effort = ["low", "medium", "high"]
+prompt_cache = true
+input_price_per_1m = 1.00
+output_price_per_1m = 3.00
+cache_read_price_per_1m = 0.03    # 0.03x input
+cache_write_price_per_1m = 0.0    # no separate cache-write fee
+
+# ── Usage tier 1 or 2 ──────────────────────────────────────────────────────
+[[models]]
+id = "anthropic/claude-fable-5-2"
+context_window = 1000000
+display_name = "Claude Fable 5.2 (via Perplexity)"
+max_output_tokens = 128000
+group_hint = "high"
+supports_reasoning = true
+reasoning_effort = ["low", "medium", "high", "xhigh", "max"]
+prompt_cache = true
+vision = true
+input_price_per_1m = 8.00
+output_price_per_1m = 40.00
+cache_read_price_per_1m = 0.20    # 0.025x input
+cache_write_price_per_1m = 0.0    # no separate cache-write fee
+
+[[models]]
+id = "anthropic/claude-opus-5-6"
+context_window = 1000000
+display_name = "Claude Opus 5.6 (via Perplexity)"
+max_output_tokens = 128000
+group_hint = "high"
+supports_reasoning = true
+reasoning_effort = ["low", "medium", "high", "xhigh", "max"]
+prompt_cache = true
+vision = true
+input_price_per_1m = 4.00
+output_price_per_1m = 20.00
+cache_read_price_per_1m = 0.20    # 0.05x input
+cache_write_price_per_1m = 0.0    # no separate cache-write fee
+
+[[models]]
+id = "anthropic/claude-sonnet-5-6"
+context_window = 1000000
+display_name = "Claude Sonnet 5.6 (via Perplexity)"
+max_output_tokens = 128000
+group_hint = "high"
+supports_reasoning = true
+reasoning_effort = ["low", "medium", "high", "xhigh", "max"]
+prompt_cache = true
+vision = true
+input_price_per_1m = 2.00
+output_price_per_1m = 10.00
+cache_read_price_per_1m = 0.10    # 0.05x input
+cache_write_price_per_1m = 0.0    # no separate cache-write fee
+
+[[models]]
+id = "anthropic/claude-haiku-5-5"
+context_window = 1000000
+display_name = "Claude Haiku 5.5 (via Perplexity)"
+max_output_tokens = 128000
+group_hint = "low"
+supports_reasoning = true
+reasoning_effort = ["low", "medium", "high", "xhigh", "max"]
+prompt_cache = true
+vision = true
+input_price_per_1m = 0.10
+output_price_per_1m = 0.50
+cache_read_price_per_1m = 0.01    # 0.10x input
+cache_write_price_per_1m = 0.0    # no separate cache-write fee
+
+[[models]]
+id = "google/gemini-4-carbon"
+context_window = 1048576
+display_name = "Gemini 4 Carbon (via Perplexity)"
+max_output_tokens = 65536
+group_hint = "high"
+supports_reasoning = true
+reasoning_effort = ["low", "medium", "high"]
+prompt_cache = true
+vision = true
+input_price_per_1m = 4.00
+output_price_per_1m = 20.00
+cache_read_price_per_1m = 0.20    # 0.05x input
+cache_write_price_per_1m = 0.0    # no separate cache-write fee
+
+[[models]]
+id = "google/gemini-4-neon"
+context_window = 1048576
+display_name = "Gemini 4 Neon (via Perplexity)"
+max_output_tokens = 65536
+group_hint = "high"
+supports_reasoning = true
+reasoning_effort = ["low", "medium", "high", "xhigh"]
+prompt_cache = true
+vision = true
+input_price_per_1m = 3.00
+output_price_per_1m = 15.00
+cache_read_price_per_1m = 0.15    # 0.05x input
+cache_write_price_per_1m = 0.0    # no separate cache-write fee
+
+[[models]]
+id = "google/gemini-helium"
+context_window = 1048576
+display_name = "Gemini Helium (via Perplexity)"
+max_output_tokens = 65536
+group_hint = "low"
+supports_reasoning = true
+reasoning_effort = ["minimal", "low", "medium", "high", "xhigh"]
+prompt_cache = true
+vision = true
+input_price_per_1m = 1.50
+output_price_per_1m = 7.50
+cache_read_price_per_1m = 0.075   # 0.05x input
+cache_write_price_per_1m = 0.0    # no separate cache-write fee
+
+[[models]]
+id = "google/gemini-4-hydrogen"
+context_window = 1048576
+display_name = "Gemini 4 Hydrogen (via Perplexity)"
+max_output_tokens = 65536
+group_hint = "low"
+supports_reasoning = true
+reasoning_effort = ["low", "medium", "high", "xhigh"]
+prompt_cache = true
+vision = true
+input_price_per_1m = 1.50
+output_price_per_1m = 7.50
+cache_read_price_per_1m = 0.075   # 0.05x input
+cache_write_price_per_1m = 0.0    # no separate cache-write fee
+
+# On OpenAI's own API these models refuse tools over chat completions. Perplexity
+# documents tools and reasoning_effort for this endpoint without excluding them,
+# but does not say so for GPT-6 by name.
+[[models]]
+id = "openai/gpt-6.3-astra"
+context_window = 1000000
+display_name = "GPT-6.3 Astra (via Perplexity)"
+max_output_tokens = 128000
+group_hint = "high"
+supports_reasoning = true
+reasoning_effort = ["low", "medium", "high", "xhigh", "max"]
+prompt_cache = true
+vision = true
+input_price_per_1m = 8.00
+output_price_per_1m = 40.00
+cache_read_price_per_1m = 0.40    # 0.05x input
+cache_write_price_per_1m = 0.0    # no separate cache-write fee
+
+[[models]]
+id = "openai/gpt-6.2-sol"
+context_window = 1000000
+display_name = "GPT-6.2 Sol (via Perplexity)"
+max_output_tokens = 128000
+group_hint = "high"
+supports_reasoning = true
+reasoning_effort = ["low", "medium", "high", "xhigh", "max"]
+prompt_cache = true
+vision = true
+input_price_per_1m = 2.00
+output_price_per_1m = 10.00
+cache_read_price_per_1m = 0.10    # 0.05x input
+cache_write_price_per_1m = 0.0    # no separate cache-write fee
+
+[[models]]
+id = "openai/gpt-6.1-terra"
+context_window = 1050000
+display_name = "GPT-6.1 Terra (via Perplexity)"
+max_output_tokens = 128000
+group_hint = "high"
+supports_reasoning = true
+reasoning_effort = ["low", "medium", "high", "xhigh", "max"]
+prompt_cache = true
+vision = true
+input_price_per_1m = 1.00
+output_price_per_1m = 5.00
+cache_read_price_per_1m = 0.05    # 0.05x input
+cache_write_price_per_1m = 0.0    # no separate cache-write fee
+
+[[models]]
+id = "openai/gpt-6-luna"
+context_window = 1050000
+display_name = "GPT-6 Luna (via Perplexity)"
+max_output_tokens = 128000
+group_hint = "low"
+supports_reasoning = true
+reasoning_effort = ["low", "medium", "high", "xhigh", "max"]
+prompt_cache = true
+vision = true
+input_price_per_1m = 0.10
+output_price_per_1m = 0.50
+cache_read_price_per_1m = 0.01    # 0.10x input
+cache_write_price_per_1m = 0.0    # no separate cache-write fee
+
+# Deliberately absent: perplexity/hydra-1-flash (Perplexity's own tests found it
+# ignores JSON schemas and reports no reasoning tokens) and
+# perplexity/deepseek-v4.1-flash (the 1017 checkpoint, which ends 2027-01-15).

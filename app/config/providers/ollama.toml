@@ -13,12 +13,14 @@ is_default = true
 # Ollama is self-hosted, so this is a REPRESENTATIVE SAMPLE of the library, not a
 # catalog. `ollama pull` fetches anything on ollama.com/library, and a user's own
 # tags, quantisations and Modelfiles will never appear here — the list is kept
-# deliberately short rather than grown toward parity it can never reach.
+# deliberately short rather than grown toward parity it can never reach. Models
+# whose library page offers only a ":cloud" tag (GLM-5.4, Kimi K3.1 Pro, DeepSeek
+# V4.1 Flash, ...) are left out: they do not run locally.
 #
 # Ids are Ollama library tags in `<model>:<tag>` form, the exact string that
 # `ollama run` and the /v1 model field take; a wrong tag fails loudly as a pull
 # error, never silently. Every id below, and every context_window, was confirmed
-# against its ollama.com/library/<model>/tags page on 2026-09-06.
+# against its ollama.com/library/<model>/tags page on 2026-12-29.
 #
 # Pricing is 0.00 because it is genuinely free, not because it is unknown. Ollama
 # runs the weights on the user's own hardware and bills nothing per token, so the
@@ -37,7 +39,75 @@ is_default = true
 # `ollama run` gives you — Ollama's own default num_ctx is much smaller and it
 # silently truncates rather than erroring. Raise it (OLLAMA_CONTEXT_LENGTH, or a
 # Modelfile `PARAMETER num_ctx`) or compaction will size the prompt for a window
-# the server is not actually serving.
+# the server is not actually serving. This matters most for the 1M models below:
+# few machines have the memory to serve the full window.
+
+# 53 GB download; needs a large-memory machine. The page describes image input but
+# does not carry Ollama's "vision" tag, so vision is not set.
+[[models]]
+id = "mistral-5-nano:95b-a7b"
+context_window = 1048576
+display_name = "Mistral 5 Nano 95B"
+group_hint = "high"
+supports_reasoning = true
+prompt_cache = false
+input_price_per_1m = 0.00
+output_price_per_1m = 0.00
+
+[[models]]
+id = "qwen4:35b-a3b"
+context_window = 1048576
+display_name = "Qwen 4 35B A3B"
+group_hint = "high"
+supports_reasoning = true
+prompt_cache = false
+vision = true
+input_price_per_1m = 0.00
+output_price_per_1m = 0.00
+
+[[models]]
+id = "muse-glimmer-1.5:30b"
+context_window = 1048576
+display_name = "Muse Glimmer 1.5 30B"
+group_hint = "high"
+supports_reasoning = true
+prompt_cache = false
+vision = true
+input_price_per_1m = 0.00
+output_price_per_1m = 0.00
+
+[[models]]
+id = "qwen3.8:27b"
+context_window = 262144
+display_name = "Qwen 3.8 27B"
+group_hint = "high"
+supports_reasoning = true
+prompt_cache = false
+vision = true
+input_price_per_1m = 0.00
+output_price_per_1m = 0.00
+
+[[models]]
+id = "inkling-2-mini:26b-a5b"
+context_window = 1048576
+display_name = "Inkling 2 Mini 26B"
+group_hint = "low"
+supports_reasoning = true
+prompt_cache = false
+vision = true
+input_price_per_1m = 0.00
+output_price_per_1m = 0.00
+
+# The default (GGUF) tag serves 1M; the -mlx and -nvfp4 tags serve 256K.
+[[models]]
+id = "nemotron-3.5-lightning:30b"
+context_window = 1048576
+display_name = "Nemotron 3.5 Lightning 30B"
+group_hint = "low"
+supports_reasoning = true
+prompt_cache = false
+input_price_per_1m = 0.00
+output_price_per_1m = 0.00
 
 [[models]]
 id = "gemma4:31b"
@@ -45,6 +115,17 @@ context_window = 262144
 display_name = "Gemma 4 31B"
 supports_reasoning = true
 group_hint = "high"
+prompt_cache = false
+vision = true
+input_price_per_1m = 0.00
+output_price_per_1m = 0.00
+
+[[models]]
+id = "gemma4:26b"
+context_window = 262144
+display_name = "Gemma 4 26B"
+group_hint = "low"
+supports_reasoning = true
 prompt_cache = false
 vision = true
 input_price_per_1m = 0.00

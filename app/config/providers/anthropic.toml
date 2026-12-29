@@ -23,10 +23,15 @@ kind = "token"
 [provider.auth_methods.fields]
 setup_token = { description = "Setup Token", type = "string", secret = true, required = true }
 
-# Cache pricing: Anthropic bills cache reads at 0.10x the input rate and 5-minute
-# ephemeral cache writes at 1.25x the input rate. Exception: cache reads on Claude
-# Fable 5.1 (and Mythos 5.1) are 0.025x the input rate — the write stays at 1.25x —
-# so that read rate must be written explicitly or the 0.10x fallback bills 4x high.
+# Verified 2026-12-29 against platform.claude.com/docs/en/about-claude/pricing,
+# .../models/overview and .../model-deprecations.
+
+# Cache pricing: 5-minute ephemeral cache writes bill at 1.25x the input rate on
+# every model. Cache READS are no longer one uniform multiple, so each entry
+# writes its own rate and the 0.10x family fallback is never relied on:
+#   0.10x   Fable 5, Opus 5 and older, Sonnet 5 and older, every Haiku
+#   0.05x   Opus 5.5 / 5.6, Sonnet 5.5 / 5.6
+#   0.025x  Fable 5.1 / 5.2
 
 # parallel_tool_calls: lets the model request several tool calls in one turn (the
 # agent then runs the leaf calls concurrently). Defaults to true for unflagged
@@ -34,7 +39,110 @@ setup_token = { description = "Setup Token", type = "string", secret = true, req
 
 # max_output_tokens: tokens compaction holds back for the reply so the prompt can't
 # crowd it out — the hard ceiling is context_window - max_output_tokens. Optional;
-# models without it use a flat default (see DEFAULT_RESPONSE_RESERVE).
+# models without it use a flat default (see DEFAULT_RESPONSE_RESERVE). It is NOT
+# the model's own output limit, which is 128K on every 1M-context model here.
+
+# Request restrictions on the newer models are handled in app/lib/llm/anthropic.py,
+# not here: Claude 4.7 and later reject non-default temperature/top_p, and the
+# 5.5 / 5.6 models and Fable 5.1 / 5.2 reject a forced tool_choice.
+
+# Data retention: Fable 5.x and Opus 5.6 need 30-day data retention. An
+# organization under zero data retention gets a 400 from them; Opus 5.5 is the
+# strongest model without that requirement.
+
+# Deliberately absent: Claude Mythos 5.x (approved organizations only).
+
+# Claude Fable 5.2
+[[models]]
+id = "claude-fable-5-2"
+display_name = "Claude Fable 5.2"
+context_window = 1000000
+max_output_tokens = 16000
+group_hint = "high"
+supports_reasoning = true
+prompt_cache = true
+vision = true
+input_price_per_1m = 8.00
+output_price_per_1m = 40.00
+cache_read_price_per_1m = 0.20    # 0.025x input
+cache_write_price_per_1m = 10.00  # 1.25x input (5-min ephemeral)
+
+# Claude Opus 5.6
+[[models]]
+id = "claude-opus-5-6"
+display_name = "Claude Opus 5.6"
+context_window = 1000000
+max_output_tokens = 16000
+group_hint = "high"
+supports_reasoning = true
+prompt_cache = true
+vision = true
+input_price_per_1m = 4.00
+output_price_per_1m = 20.00
+cache_read_price_per_1m = 0.20    # 0.05x input
+cache_write_price_per_1m = 5.00   # 1.25x input (5-min ephemeral)
+
+# Claude Sonnet 5.6
+[[models]]
+id = "claude-sonnet-5-6"
+display_name = "Claude Sonnet 5.6"
+context_window = 1000000
+max_output_tokens = 16000
+group_hint = "high"
+supports_reasoning = true
+prompt_cache = true
+vision = true
+input_price_per_1m = 2.00
+output_price_per_1m = 10.00
+cache_read_price_per_1m = 0.10    # 0.05x input
+cache_write_price_per_1m = 2.50   # 1.25x input (5-min ephemeral)
+
+# Claude Haiku 5.5. The rates are the standard tier, for prompts up to 100K tokens.
+# A longer prompt bills the whole request at 5x (0.50 / 2.50, cache 0.05 / 0.625),
+# which this schema cannot express, so long conversations are under-recorded.
+[[models]]
+id = "claude-haiku-5-5"
+display_name = "Claude Haiku 5.5"
+context_window = 1000000
+max_output_tokens = 16000
+group_hint = "low"
+supports_reasoning = true
+prompt_cache = true
+vision = true
+input_price_per_1m = 0.10
+output_price_per_1m = 0.50
+cache_read_price_per_1m = 0.01    # 0.10x input
+cache_write_price_per_1m = 0.125  # 1.25x input (5-min ephemeral)
+
+# Claude Opus 5.5
+[[models]]
+id = "claude-opus-5-5"
+display_name = "Claude Opus 5.5"
+context_window = 1000000
+max_output_tokens = 16000
+group_hint = "high"
+supports_reasoning = true
+prompt_cache = true
+vision = true
+input_price_per_1m = 4.00
+output_price_per_1m = 20.00
+cache_read_price_per_1m = 0.20    # 0.05x input
+cache_write_price_per_1m = 5.00   # 1.25x input (5-min ephemeral)
+
+# Claude Sonnet 5.5
+[[models]]
+id = "claude-sonnet-5-5"
+display_name = "Claude Sonnet 5.5"
+context_window = 1000000
+max_output_tokens = 16000
+group_hint = "high"
+supports_reasoning = true
+prompt_cache = true
+vision = true
+input_price_per_1m = 2.00
+output_price_per_1m = 10.00
+cache_read_price_per_1m = 0.10    # 0.05x input
+cache_write_price_per_1m = 2.50   # 1.25x input (5-min ephemeral)
 
 # Claude Fable 5.1
 [[models]]
@@ -48,7 +156,22 @@ prompt_cache = true
 vision = true
 input_price_per_1m = 10.00
 output_price_per_1m = 50.00
-cache_read_price_per_1m = 0.25    # 0.025x input (Fable 5.1 exception)
+cache_read_price_per_1m = 0.25    # 0.025x input
+cache_write_price_per_1m = 12.50  # 1.25x input (5-min ephemeral)
+
+# Claude Fable 5
+[[models]]
+id = "claude-fable-5"
+display_name = "Claude Fable 5"
+context_window = 1000000
+max_output_tokens = 16000
+group_hint = "high"
+supports_reasoning = true
+prompt_cache = true
+vision = true
+input_price_per_1m = 10.00
+output_price_per_1m = 50.00
+cache_read_price_per_1m = 1.00    # 0.10x input
 cache_write_price_per_1m = 12.50  # 1.25x input (5-min ephemeral)
 
 # Claude Opus 5
@@ -144,22 +267,8 @@ output_price_per_1m = 15.00
 cache_read_price_per_1m = 0.30    # 0.10x input
 cache_write_price_per_1m = 3.75   # 1.25x input (5-min ephemeral)
 
-# Claude Sonnet 4.5
-[[models]]
-id = "claude-sonnet-4-5-20250929"
-display_name = "Claude Sonnet 4.5"
-context_window = 200000
-max_output_tokens = 16000
-group_hint = "high"
-supports_reasoning = true
-prompt_cache = true
-vision = true
-input_price_per_1m = 3.00
-output_price_per_1m = 15.00
-cache_read_price_per_1m = 0.30    # 0.10x input
-cache_write_price_per_1m = 3.75   # 1.25x input (5-min ephemeral)
-
-# Claude Opus 4.5
+# Claude Opus 4.5. Deprecated: retires 2027-01-22 (Anthropic's replacement is the
+# current Opus). Still served until then, so it stays listed; drop it after that.
 [[models]]
 id = "claude-opus-4-5-20251101"
 display_name = "Claude Opus 4.5"
@@ -188,3 +297,5 @@ input_price_per_1m = 1.00
 output_price_per_1m = 5.00
 cache_read_price_per_1m = 0.10    # 0.10x input
 cache_write_price_per_1m = 1.25   # 1.25x input (5-min ephemeral)
+
+# Removed: claude-sonnet-4-5-20250929 (retired 2026-11-30).
