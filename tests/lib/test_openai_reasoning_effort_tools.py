@@ -11,6 +11,9 @@ attaches tools. Probing the live API showed *omitting* the parameter is accepted
 than sending ``'none'`` — omitting leaves the model reasoning at its own
 default, whereas ``'none'`` would switch reasoning off entirely.
 
+GPT-5.6 and GPT-6 default to ``medium`` and object to that too, so a second
+rejection is answered with ``'none'``.
+
 Detection is adaptive, with no model-name list: the restriction is per-model and
 per-endpoint, so it's learned from one rejected request and memoized.
 
@@ -53,7 +56,8 @@ class _ToolsEffortConflict(Exception):
         )
 
 
-def _make_provider(model="gpt-5.4-mini", *, effort="high", base_url=None, fail_times=0):
+def _make_provider(model="gpt-5.4-mini", *, effort="high", base_url=None, fail_times=0,
+                   error=_ToolsEffortConflict):
     calls: list[dict] = []
     state = {"remaining": fail_times}
 
@@ -62,7 +66,7 @@ def _make_provider(model="gpt-5.4-mini", *, effort="high", base_url=None, fail_t
             calls.append(dict(kwargs))
             if state["remaining"] > 0:
                 state["remaining"] -= 1
-                raise _ToolsEffortConflict()
+                raise error()
             raise _Captured()
 
     class _Chat:
@@ -97,9 +101,13 @@ def _run(provider, **kwargs):
 
 @pytest.fixture(autouse=True)
 def _clear_memo():
-    base._tools_reasoning_conflict_seen.clear()
+    memos = (base._tools_reasoning_conflict_seen, base._tools_need_effort_none_seen,
+             base._sampling_rejected_seen)
+    for memo in memos:
+        memo.clear()
     yield
-    base._tools_reasoning_conflict_seen.clear()
+    for memo in memos:
+        memo.clear()
 
 
 # --- detection ------------------------------------------------------------
@@ -189,7 +197,30 @@ def test_unrelated_models_are_unaffected():
     assert calls[0]["reasoning_effort"] == "high"
 
 
-def test_retry_is_attempted_only_once():
+def test_a_second_rejection_sends_none():
+    p, calls = _make_provider(model="gpt-6-sol", fail_times=2)
+    _run(p, tools=_TOOLS)
+
+    assert [c.get("reasoning_effort") for c in calls] == ["high", None, "none"]
+    assert calls[2]["tools"] == _TOOLS
+
+    # Learned for the process: the next turn goes straight to "none", and a
+    # toolless call still gets the configured effort.
+    second, calls = _make_provider(model="gpt-6-sol")
+    _run(second, tools=_TOOLS)
+    _run(second)
+    assert [c.get("reasoning_effort") for c in calls] == ["none", "high"]
+
+
+def test_none_reaches_a_model_with_no_effort_configured():
+    # The model's own default is what it objects to, so this holds with no
+    # effort configured, and in instant mode, which suppresses the parameter.
+    p, calls = _make_provider(model="gpt-6-sol", effort=None, fail_times=1)
+    _run(p, tools=_TOOLS)
+    assert [c.get("reasoning_effort") for c in calls] == [None, "none"]
+
+
+def test_gives_up_once_none_is_rejected():
     from app.lib.exception import AgentException
 
     p, calls = _make_provider(fail_times=99)
@@ -202,7 +233,7 @@ def test_retry_is_attempted_only_once():
 
     with pytest.raises(AgentException):
         asyncio.run(_go())
-    assert len(calls) == 2
+    assert [c.get("reasoning_effort") for c in calls] == ["high", None, "none"]
 
 
 def test_instant_mode_suppression_still_works():
@@ -231,3 +262,39 @@ def test_non_streaming_path_adapts_too():
     asyncio.run(_go())
     assert len(calls) == 2
     assert "reasoning_effort" not in calls[1]
+
+
+# --- temperature / top_p --------------------------------------------------
+
+
+class _TemperatureRejected(Exception):
+    def __init__(self) -> None:
+        super().__init__(
+            "Error code: 400 - {'error': {'message': \"Unsupported value: "
+            "'temperature' does not support 0 with this model. Only the default "
+            "(1) value is supported.\", 'type': 'invalid_request_error', 'param': "
+            "'temperature', 'code': 'unsupported_value'}}"
+        )
+
+
+def test_rejected_temperature_is_dropped_and_remembered():
+    p, calls = _make_provider(fail_times=1, error=_TemperatureRejected)
+    _run(p, temperature=0, top_p=0.5)
+    assert [("temperature" in c, "top_p" in c) for c in calls] == [(True, True), (False, False)]
+
+    second, calls = _make_provider()
+    _run(second, temperature=0)
+    assert len(calls) == 1 and "temperature" not in calls[0]
+
+
+def test_a_rejection_that_names_no_sent_field_is_not_retried():
+    p, calls = _make_provider(fail_times=99, error=_TemperatureRejected)
+    _run(p)
+    assert len(calls) == 1
+
+
+def test_sampling_detection_ignores_other_errors():
+    assert base.is_unsupported_sampling(_TemperatureRejected())
+    assert not base.is_unsupported_sampling(_ToolsEffortConflict())
+    assert not base.is_unsupported_sampling("the temperature sensor tool is not supported")
+    assert not base.is_unsupported_sampling("rate limit exceeded")

@@ -377,8 +377,8 @@ list can't be fetched, any value is accepted.
 ```bash
 $ cremind tools options claude_code
 VARIABLE                       VALUE                LABEL
-CLAUDE_CODE_MODEL              claude-opus-4-5      Claude Opus 4.5
-CLAUDE_CODE_MODEL              claude-sonnet-4-5    Claude Sonnet 4.5
+CLAUDE_CODE_MODEL              claude-opus-5-6      Claude Opus 5.6
+CLAUDE_CODE_MODEL              claude-sonnet-5-6    Claude Sonnet 5.6
 CLAUDE_CODE_MODEL              sonnet               sonnet (alias)
 CLAUDE_CODE_PERMISSION_MODE    bypassPermissions    bypassPermissions (fully autonomous)
 CLAUDE_CODE_PERMISSION_MODE    acceptEdits          acceptEdits (auto-approve file edits)
@@ -386,7 +386,7 @@ CLAUDE_CODE_PERMISSION_MODE    plan                 plan (read-only planning, no
 CLAUDE_CODE_EFFORT             max                  max (maximum effort)
 
 # Pick one and apply it
-$ cremind tools set-var claude_code CLAUDE_CODE_MODEL=claude-sonnet-4-5
+$ cremind tools set-var claude_code CLAUDE_CODE_MODEL=claude-sonnet-5-6
 ```
 
 ### `cremind tools coding-agents`

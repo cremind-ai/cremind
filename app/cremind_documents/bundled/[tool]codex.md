@@ -278,7 +278,7 @@ Three equivalent ways, all profile-scoped:
   ```bash
   cremind tools options codex            # the account's live model list
   cremind tools options codex --refresh  # bypass the 5-minute cache
-  cremind tools set-var codex CODEX_MODEL=gpt-5.5
+  cremind tools set-var codex CODEX_MODEL=gpt-6.1-sol
   ```
 
   Setting an id that isn't in the list is rejected with the valid ids; pass
@@ -303,7 +303,7 @@ Every variable is optional; the table gives its exact name and default.
 
 | Variable | Type | Default | Meaning |
 |----------|------|---------|---------|
-| `CODEX_MODEL` | string (dynamic list) | `""` | Codex model for coding tasks — pick from the account's live model list (see *Choosing a model*) or type an id (e.g. `gpt-5.5`). Empty = Codex's default model. |
+| `CODEX_MODEL` | string (dynamic list) | `""` | Codex model for coding tasks — pick from the account's live model list (see *Choosing a model*) or type an id (e.g. `gpt-6.1-sol`). Empty = Codex's default model. |
 | `CODEX_SANDBOX` | string (dynamic list) | `full-access` | Filesystem sandbox; see the sandbox modes above. List the live values with `cremind tools options codex`. |
 | `CODEX_REASONING_EFFORT` | string (dynamic list) | `""` | Reasoning effort per task. There is no fixed set: the levels come live from the signed-in account's models, each model supports its own subset, and a level only some of them take is labelled `(some models only)` — so the list differs per account and per model. When the models can't be listed it falls back to the installed Codex SDK's levels. In Settings it is a dropdown (pick a level, or clear it for the default — no typing); list the levels with `cremind tools options codex` and copy an exact id (don't guess one), then `cremind tools set-var codex CODEX_REASONING_EFFORT=<id>`. Empty = the model's default. Higher effort is slower and costs more tokens. |
 | `CODEX_API_KEY` | string (secret) | `""` | OpenAI API key for Codex. Empty = fall back to `CODEX_API_KEY` / `OPENAI_API_KEY` in the server environment, then this profile's own `codex login`, then the server's shared login. Never the profile's OpenAI LLM-provider credentials — see *Credentials*. A key set here is installed into a Cremind-managed `CODEX_HOME`, never your own `~/.codex`. |

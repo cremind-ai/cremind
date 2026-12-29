@@ -76,7 +76,7 @@ TOOL_CONFIG: ToolConfig = {
         Var.MODEL: {
             "description": (
                 "Claude model for coding tasks — pick from the account's live model "
-                "list or type a model id (e.g. 'claude-sonnet-4-5') or an alias "
+                "list or type a model id (e.g. 'claude-sonnet-5-6') or an alias "
                 "(sonnet, opus, haiku, opusplan). Empty = Claude Code's default model."
             ),
             "type": "string",
@@ -102,7 +102,7 @@ TOOL_CONFIG: ToolConfig = {
                 "Claude Code effort level — how much thinking Claude puts into each "
                 "step; pick from the installed Claude Agent SDK's list (`cremind tools "
                 "options claude_code`). Empty = Claude Code's default (high). 'xhigh' "
-                "needs an xhigh-capable model (Opus 4.7+, Sonnet 5, Fable 5) and falls "
+                "needs an xhigh-capable model (Opus 4.7+, Sonnet 5+, Haiku 5.5, Fable 5+) and falls "
                 "back to 'high' on others; higher "
                 "effort is slower and uses more tokens. 'ultracode' (last in the list) "
                 "is xhigh plus dynamic workflow orchestration: it needs an "

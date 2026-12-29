@@ -17,11 +17,9 @@ is_default = true
 #
 # Ids are the upstream Hugging Face repo ids, which is what vLLM reports from
 # /v1/models when --served-model-name is not set. They are CASE-SENSITIVE and each
-# was confirmed against huggingface.co on 2026-09-06. In particular
+# was confirmed against huggingface.co on 2026-12-29. In particular
 # google/gemma-4-31B-it really does capitalise the B — the Gemma 4 repos do where
 # the Gemma 3 ones (google/gemma-3-27b-it) do not — so "gemma-4-31b-it" is a 404.
-# NVIDIA's hosted copy of the same weights is lowercase; that is their namespace,
-# not this one.
 #
 # Pricing is 0.00 because it is genuinely free, not because it is unknown: the
 # weights run on the operator's own GPUs and nothing is billed per token, so the
@@ -35,10 +33,35 @@ is_default = true
 # it reports no cached-token counts in the OpenAI-compatible usage block, so the
 # four-way breakdown has nothing to bill at a cache rate.
 #
-# context_window is each model's published native length — the most a vLLM server
-# can serve without a RoPE/YaRN override. It is NOT necessarily what your server
-# serves: --max-model-len decides that, and a prompt over it is REJECTED with a
-# 400, not truncated. Trim these to your own --max-model-len if you serve less.
+# context_window is each model's published native length (max_position_embeddings
+# in its config.json) — the most a vLLM server can serve without a RoPE/YaRN
+# override. It is NOT necessarily what your server serves: --max-model-len decides
+# that, and a prompt over it is REJECTED with a 400, not truncated. Trim these to
+# your own --max-model-len if you serve less.
+
+[[models]]
+id = "Qwen/Qwen4-35B-A3B"
+context_window = 1048576
+display_name = "Qwen 4 35B A3B"
+group_hint = "high"
+supports_reasoning = true
+reasoning_effort = ["low", "high", "xhigh"]
+prompt_cache = false
+vision = true
+input_price_per_1m = 0.00
+output_price_per_1m = 0.00
+
+[[models]]
+id = "meta-models/Muse-Glimmer-1.5-30B"
+context_window = 1048576
+display_name = "Muse Glimmer 1.5 30B"
+group_hint = "high"
+supports_reasoning = true
+reasoning_effort = ["low", "medium", "high", "xhigh"]
+prompt_cache = false
+vision = true
+input_price_per_1m = 0.00
+output_price_per_1m = 0.00
 
 [[models]]
 id = "Qwen/Qwen3.8-27B"
@@ -60,6 +83,27 @@ supports_reasoning = true
 group_hint = "high"
 prompt_cache = false
 vision = true
+input_price_per_1m = 0.00
+output_price_per_1m = 0.00
+
+[[models]]
+id = "thinkingmachines/Inkling-2-Mini"
+context_window = 1048576
+display_name = "Inkling 2 Mini"
+group_hint = "low"
+supports_reasoning = true
+prompt_cache = false
+vision = true
+input_price_per_1m = 0.00
+output_price_per_1m = 0.00
+
+[[models]]
+id = "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16"
+context_window = 262144
+display_name = "Nemotron 3.5 Lightning 30B"
+group_hint = "low"
+supports_reasoning = true
+prompt_cache = false
 input_price_per_1m = 0.00
 output_price_per_1m = 0.00
 

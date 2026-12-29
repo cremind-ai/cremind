@@ -6,6 +6,8 @@ the reasoning-effort matrix, the strict key allowlist, and content-part mapping.
 
 from __future__ import annotations
 
+import pytest
+
 from app.lib.llm import openai_codex as oc
 
 
@@ -193,6 +195,19 @@ def test_build_body_no_include_when_effort_none():
     )
     assert body["reasoning"] == {"effort": "none", "summary": "auto"}
     assert "include" not in body
+
+
+@pytest.mark.parametrize("model, effort", [
+    ("gpt-6.3-astra", "low"), ("gpt-6.2-sol", "low"), ("gpt-6.2-astra", "low"),
+    ("gpt-6.1-sol", "low"), ("gpt-6-astra", "low"),
+    ("gpt-6.1-terra", "none"), ("gpt-6-sol", "none"), ("gpt-6-luna", "none"),
+])
+def test_instant_mode_uses_the_lowest_effort_the_model_takes(model, effort):
+    body = oc._build_request_body(
+        model, [{"role": "user", "content": "hi"}], None, None, None,
+        reasoning_effort="", default_reasoning_effort="high", session_id="s",
+    )
+    assert body["reasoning"]["effort"] == effort
 
 
 # ── content parts ───────────────────────────────────────────────────────────

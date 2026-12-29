@@ -123,9 +123,9 @@ extra metadata such as context windows and capability flags).
 ```bash
 $ cremind llm providers models anthropic
 ID                            NAME
-claude-opus-4-7               Claude Opus 4.7
-claude-sonnet-4-6             Claude Sonnet 4.6
-claude-haiku-4-5-20251001     Claude Haiku 4.5
+claude-opus-5-6               Claude Opus 5.6
+claude-sonnet-5-6             Claude Sonnet 5.6
+claude-haiku-5-5              Claude Haiku 5.5
 ```
 
 ### `cremind llm providers configure`
@@ -300,9 +300,9 @@ $ cremind llm model-groups get
 {
   "default_provider": "anthropic",
   "model_groups": {
-    "high": "anthropic/claude-opus-4-7",
-    "low":  "anthropic/claude-haiku-4-5-20251001",
-    "plan": "anthropic/claude-opus-4-7"
+    "high": "anthropic/claude-opus-5-6",
+    "low":  "anthropic/claude-haiku-5-5",
+    "plan": "anthropic/claude-opus-5-6"
   }
 }
 ```
@@ -340,14 +340,14 @@ their existing value. Silent on success.
 
 ```bash
 # Bump the high group to Opus
-$ cremind llm model-groups set --high anthropic/claude-opus-4-7
+$ cremind llm model-groups set --high anthropic/claude-opus-5-6
 
 # Use a strong model for planning and a cheaper model for everything else
 # (planning runs on Opus; once you accept the plan, execution uses the high model)
-$ cremind llm model-groups set --high anthropic/claude-haiku-4-5-20251001 --plan anthropic/claude-opus-4-7
+$ cremind llm model-groups set --high anthropic/claude-haiku-5-5 --plan anthropic/claude-opus-5-6
 
 # Switch the default provider away from Anthropic in one call
-$ cremind llm model-groups set --default-provider openai --high openai/gpt-5
+$ cremind llm model-groups set --default-provider openai --high openai/gpt-6-sol
 
 # Turn on the Specialized Audio Model feature and point it at an audio-capable model
 $ cremind llm model-groups set --audio-enabled --audio openai/gpt-audio-1.5
@@ -437,7 +437,9 @@ and stores the access/refresh tokens server-side — in this profile's
 > (`[tool] codex`) reference doc has the full credential order.
 
 The Codex backend serves a **different, restricted model set** from the
-API-key path (only GPT-5.x-class models). On successful sign-in, any model
+API-key path: GPT-6.3 Astra, GPT-6.2 Sol / Astra, GPT-6.1 Sol / Terra and
+GPT-6 Astra run only here, GPT-6 Sol, GPT-6 Luna and GPT-5.6 Luna run on both,
+and every other OpenAI model needs an API key. On successful sign-in, any model
 group (`high` / `low` / `plan` / …) still pointing at an API-key-only
 OpenAI model (e.g. `openai/gpt-4.1-mini`) is **auto-cleared** so it falls
 back to the `high` model instead of failing at request time. Pick a
@@ -576,7 +578,7 @@ $ cremind llm device-code poll "$(echo "$resp" | jq -r .device_code)"
 
 ```bash
 $ cremind --json llm model-groups get | jq .model_groups
-$ cremind llm model-groups set --low anthropic/claude-haiku-4-5-20251001
+$ cremind llm model-groups set --low anthropic/claude-haiku-5-5
 ```
 
 ### Rotate an Anthropic API key
@@ -680,4 +682,4 @@ backend rejects (`the '<model>' model is not supported when using Codex
 with a ChatGPT account`). Sign-in now auto-clears such groups, and the
 resolver self-heals a stale value by falling back to the `high` model, so
 this should no longer happen. If you want a dedicated cheap model under
-Codex, run e.g. `cremind llm model-groups set --low openai/gpt-5.4-mini`.
+Codex, run e.g. `cremind llm model-groups set --low openai/gpt-6-luna`.

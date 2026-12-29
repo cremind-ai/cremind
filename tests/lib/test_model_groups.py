@@ -125,10 +125,10 @@ def test_documentation_search_falls_back_when_low_incompatible(monkeypatch):
 def test_codex_eligible_low_is_left_intact():
     mgr = ModelGroupManager(_FakeConfig({
         "model_group.high": "github-copilot/gpt-5.5",
-        "model_group.low": "openai/gpt-5.4-mini",   # dual auth → valid under Codex
+        "model_group.low": "openai/gpt-6-luna",   # dual auth → valid under Codex
         "openai.auth_method": "codex_oauth",
     }))
-    assert mgr.get_provider_and_model("low") == ("openai", "gpt-5.4-mini")
+    assert mgr.get_provider_and_model("low") == ("openai", "gpt-6-luna")
 
 
 def test_high_incompatible_auth_raises_setup_required():

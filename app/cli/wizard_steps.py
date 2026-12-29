@@ -525,7 +525,7 @@ _QUESTIONS: dict[str, dict[str, Any]] = {
             ("plan_model= low_model= vision_model= audio_model=", "optional extra roles", ""),
             ("reasoning_effort=<low|medium|high>", "optional", ""),
         ],
-        "example": "cremind profile wizard set {profile} llm provider=anthropic model=claude-sonnet-5 api_key=sk-...",
+        "example": "cremind profile wizard set {profile} llm provider=anthropic model=claude-sonnet-5-6 api_key=sk-...",
         "skip": (
             "the profile is created with no model and cannot answer anything until "
             "one is set"

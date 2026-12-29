@@ -24,11 +24,62 @@ kind = "api_key"
 [provider.auth_methods.fields]
 api_key = { description = "Moonshot API Key", type = "string", secret = true, required = true }
 
-# Cache pricing: Kimi context caching is automatic (no cache-create call, no
-# write or storage fee). The cached-read rate is published per model as a
-# "cache hit" input price and is NOT a uniform multiplier - it ranges from
-# 0.10x input (K3) to 0.20x (K2.7 Code) - so each entry sets it explicitly.
+# Verified 2026-12-29 against platform.moonshot.ai/docs (model list, pricing, the
+# K3 series guide).
 
+# Cache pricing: Kimi context caching is automatic (no cache-create call). The
+# cached-read rate is published per model as a "cache hit" input price and is NOT a
+# uniform multiplier - it ranges from 0.02x input (K3.2 Flash) to 0.20x (K2.7
+# Code) - so each entry sets it explicitly. The K3 series now also bills cache
+# writes, at a rate that depends on how long the entry is kept (5 minutes or 1
+# hour). Cremind's usage breakdown always reports cache creation as 0 on this
+# transport, so cache_write_price_per_1m stays 0.0 and that fee goes unrecorded.
+
+# Always thinks; the default effort is "max".
+[[models]]
+id = "kimi-k3.2-flash"
+context_window = 1048576
+display_name = "Kimi K3.2 Flash"
+group_hint = "low"
+supports_reasoning = true
+reasoning_effort = ["low", "medium", "high", "xhigh", "max"]
+prompt_cache = true
+vision = true
+input_price_per_1m = 0.30
+output_price_per_1m = 1.20
+cache_read_price_per_1m = 0.006   # 0.02x input
+cache_write_price_per_1m = 0.0    # write fee not reported by the API usage
+
+[[models]]
+id = "kimi-k3.1-pro"
+context_window = 1048576
+display_name = "Kimi K3.1 Pro"
+group_hint = "high"
+supports_reasoning = true
+reasoning_effort = ["low", "high", "max"]
+prompt_cache = true
+vision = true
+input_price_per_1m = 2.00
+output_price_per_1m = 10.00
+cache_read_price_per_1m = 0.20    # 0.10x input
+cache_write_price_per_1m = 0.0    # write fee not reported by the API usage
+
+# Same model as kimi-k3.1-pro; only the output speed and the price differ.
+[[models]]
+id = "kimi-k3.1-pro-highspeed"
+context_window = 1048576
+display_name = "Kimi K3.1 Pro (High Speed)"
+group_hint = "high"
+supports_reasoning = true
+reasoning_effort = ["low", "high", "max"]
+prompt_cache = true
+vision = true
+input_price_per_1m = 4.00
+output_price_per_1m = 20.00
+cache_read_price_per_1m = 0.20    # 0.05x input
+cache_write_price_per_1m = 0.0    # write fee not reported by the API usage
+
+# Previous generation; costs more than K3.1 Pro.
 [[models]]
 id = "kimi-k3"
 context_window = 1048576
@@ -41,7 +92,12 @@ vision = true
 input_price_per_1m = 3.00
 output_price_per_1m = 15.00
 cache_read_price_per_1m = 0.30    # 0.10x input
-cache_write_price_per_1m = 0.0    # no separate cache-write fee
+cache_write_price_per_1m = 0.0    # write fee not reported by the API usage
+
+# K2 SERIES - LEAVING SOON. Moonshot: "We plan to retire all K2 series models by
+# the end of December 2026", and accounts registered after 2026-10-31 cannot call
+# them at all. No exact date is published, so the three entries below stay until
+# one passes; re-check this block first on the next refresh.
 
 # K2.7 Code always reasons and takes no reasoning_effort parameter (it uses a
 # `thinking` object instead), so no effort array is listed.
@@ -73,8 +129,7 @@ output_price_per_1m = 8.00
 cache_read_price_per_1m = 0.38    # 0.20x input
 cache_write_price_per_1m = 0.0    # no separate cache-write fee
 
-# General-purpose tier: the only current Kimi model whose thinking can be
-# disabled, and it takes no reasoning_effort parameter.
+# Its thinking can be disabled, and it takes no reasoning_effort parameter.
 [[models]]
 id = "kimi-k2.6"
 context_window = 262144

@@ -163,16 +163,24 @@ def apply_max_tokens(
 # reasoning off altogether. Omitting also avoids assuming ``'none'`` is a valid
 # enum value on whatever endpoint we're actually talking to.
 #
+# Omitting only works where the model's own default is ``'none'``, though. GPT-5.6
+# and the GPT-6 family default to ``medium``, and OpenAI documents that they take
+# function tools on Chat Completions "only with reasoning_effort set to none". So
+# a model that still objects once the parameter is gone is sent ``'none'``.
+#
 # Purely adaptive, with no model-name list: the restriction is per-model and
 # per-endpoint (gpt-5.4-mini has it, its larger siblings may not), so we learn it
-# from the one rejected request and memoize.
+# from the rejected requests and memoize.
 
 _TOOLS_REASONING_CONFLICT_MARKERS = (
     "function tools with reasoning_effort",
     "reasoning_effort are not supported",
 )
 
+# Rejected an explicit effort: omit the parameter.
 _tools_reasoning_conflict_seen: set[tuple[str, str]] = set()
+# Rejected the omitted parameter too: send ``'none'``.
+_tools_need_effort_none_seen: set[tuple[str, str]] = set()
 
 
 def is_tools_reasoning_effort_conflict(err: Any) -> bool:
@@ -181,14 +189,68 @@ def is_tools_reasoning_effort_conflict(err: Any) -> bool:
     return bool(text) and any(m in text for m in _TOOLS_REASONING_CONFLICT_MARKERS)
 
 
-def drops_reasoning_effort_with_tools(endpoint: Optional[str], model_name: str) -> bool:
-    """Whether this endpoint+model rejects reasoning_effort alongside tools."""
-    return _memo_key(endpoint, model_name) in _tools_reasoning_conflict_seen
+def reasoning_effort_with_tools(
+    endpoint: Optional[str], model_name: str, effort: Optional[str]
+) -> Optional[str]:
+    """The effort to send on a tool-bearing request; ``None`` means omit it."""
+    key = _memo_key(endpoint, model_name)
+    if key in _tools_need_effort_none_seen:
+        return "none"
+    if key in _tools_reasoning_conflict_seen:
+        return None
+    return effort
 
 
-def remember_tools_reasoning_conflict(endpoint: Optional[str], model_name: str) -> None:
-    """Record that this endpoint+model rejected reasoning_effort with tools."""
-    _tools_reasoning_conflict_seen.add(_memo_key(endpoint, model_name))
+def remember_tools_reasoning_conflict(
+    endpoint: Optional[str], model_name: str, sent_effort: Optional[str]
+) -> bool:
+    """Record a tools + reasoning_effort rejection, given the effort that was sent.
+
+    Returns whether a retry would send something different — false once ``'none'``
+    itself has been rejected, when there is nothing left to try.
+    """
+    if sent_effort == "none":
+        return False
+    key = _memo_key(endpoint, model_name)
+    if sent_effort:
+        _tools_reasoning_conflict_seen.add(key)
+    else:
+        _tools_need_effort_none_seen.add(key)
+    return True
+
+
+# ---------------------------------------------------------------------------
+# temperature / top_p on reasoning models
+# ---------------------------------------------------------------------------
+#
+# OpenAI's reasoning models take ``temperature`` and ``top_p`` only while the
+# effort is ``'none'``, and answer anything else with a 400 such as
+#
+#   Unsupported value: 'temperature' does not support 0 with this model. Only the
+#   default (1) value is supported.
+#
+# The judges and media tools ask for ``temperature=0`` whatever model the profile
+# picked, so this too is learned from the rejected request and memoized.
+
+_sampling_rejected_seen: set[tuple[str, str]] = set()
+
+
+def is_unsupported_sampling(err: Any) -> bool:
+    """Best-effort detection of the 'temperature / top_p not supported' 400."""
+    text = str(err or "").lower()
+    if not any(f"{q}{p}{q}" in text for p in ("temperature", "top_p") for q in "'\"`"):
+        return False
+    return "unsupported" in text or "not support" in text
+
+
+def rejects_sampling(endpoint: Optional[str], model_name: str) -> bool:
+    """Whether this endpoint+model rejects temperature / top_p."""
+    return _memo_key(endpoint, model_name) in _sampling_rejected_seen
+
+
+def remember_sampling_rejected(endpoint: Optional[str], model_name: str) -> None:
+    """Record that this endpoint+model rejected temperature / top_p."""
+    _sampling_rejected_seen.add(_memo_key(endpoint, model_name))
 
 
 def _openai_cached_tokens(usage: Any, prompt: int) -> int:
